@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Heart for You</title>
+    <style>
+        body { margin: 0; background: black; overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        canvas { position: absolute; }
+    </style>
+</head>
+<body>
+    <canvas id="heart"></canvas>
+    <script>
+        const canvas = document.getElementById('heart');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        function heartFunction(t, scale) {
+            let x = 16 * Math.pow(Math.sin(t), 3);
+            let y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+            return { x: x * scale + canvas.width / 2, y: y * scale + canvas.height / 2 - 20 };
+        }
+
+        let scale = 13;
+        let growing = true;
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (growing) { scale += 0.2; if (scale > 18) growing = false; }
+            else { scale -= 0.2; if (scale < 13) growing = true; }
+
+            ctx.beginPath();
+            ctx.fillStyle = '#ff1493';
+            for (let i = 0; i < Math.PI * 2; i += 0.01) {
+                const pos = heartFunction(i, scale);
+                if (i === 0) ctx.moveTo(pos.x, pos.y);
+                else ctx.lineTo(pos.x, pos.y);
+            }
+            ctx.fill();
+            requestAnimationFrame(draw);
+        }
+        draw();
+    </script>
+</body>
+</html>
