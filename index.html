@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Heart for You</title>
+    <title>Heart 100% Python Logic</title>
     <style>
-        body { margin: 0; background: black; overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        body { margin: 0; background: black; overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh; cursor: pointer; }
         canvas { position: absolute; }
     </style>
 </head>
@@ -12,34 +12,151 @@
     <script>
         const canvas = document.getElementById('heart');
         const ctx = canvas.getContext('2d');
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
+        canvas.width = 640;
+        canvas.height = 480;
 
-        function heartFunction(t, scale) {
+        const HEART_COLOR = "#f76070";
+        const IMAGE_ENLARGE = 11;
+        const CENTER_X = 320; // CANVAS_WIDTH / 2
+        const CENTER_Y = 240; // CANVAS_HEIGHT / 2
+
+        let clickCount = 0;
+        let explodeFrame = 0;
+
+        function heartFunction(t, shrinkRatio = IMAGE_ENLARGE) {
             let x = 16 * Math.pow(Math.sin(t), 3);
             let y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
-            return { x: x * scale + canvas.width / 2, y: y * scale + canvas.height / 2 - 20 };
+            return { x: x * shrinkRatio + CENTER_X, y: y * shrinkRatio + CENTER_Y };
         }
 
-        let scale = 13;
-        let growing = true;
+        function scatterInside(x, y, beta = 0.15) {
+            let ratioX = -beta * Math.log(Math.random());
+            let ratioY = -beta * Math.log(Math.random());
+            return { x: x - ratioX * (x - CENTER_X), y: y - ratioY * (y - CENTER_Y) };
+        }
 
-        function draw() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            if (growing) { scale += 0.2; if (scale > 18) growing = false; }
-            else { scale -= 0.2; if (scale < 13) growing = true; }
+        function shrink(x, y, ratio) {
+            let force = -1 / Math.pow(Math.pow(x - CENTER_X, 2) + Math.pow(y - CENTER_Y, 2), 0.6);
+            return { x: x - ratio * force * (x - CENTER_X), y: y - ratio * force * (y - CENTER_Y) };
+        }
 
-            ctx.beginPath();
-            ctx.fillStyle = '#ff1493';
-            for (let i = 0; i < Math.PI * 2; i += 0.01) {
-                const pos = heartFunction(i, scale);
-                if (i === 0) ctx.moveTo(pos.x, pos.y);
-                else ctx.lineTo(pos.x, pos.y);
+        function curve(p) { return 2 * (2 * Math.sin(4 * p)) / (2 * Math.PI); }
+
+        class Heart {
+            constructor() {
+                this.points = [];
+                this.edgePoints = [];
+                this.centerPoints = [];
+                this.allPoints = {};
+                this.build(2000);
+                for (let i = 0; i < 20; i++) this.calc(i);
             }
-            ctx.fill();
-            requestAnimationFrame(draw);
+
+            build(num) {
+                for (let i = 0; i < num; i++) {
+                    let t = Math.random() * 2 * Math.PI;
+                    let p = heartFunction(t);
+                    this.points.push({x: p.x, y: p.y});
+                }
+                this.points.forEach(p => {
+                    for (let i = 0; i < 3; i++) {
+                        let sp = scatterInside(p.x, p.y, 0.05);
+                        this.edgePoints.push(sp);
+                    }
+                });
+                for (let i = 0; i < 4000; i++) {
+                    let p = this.points[Math.floor(Math.random() * this.points.length)];
+                    let cp = scatterInside(p.x, p.y, 0.17);
+                    this.centerPoints.push(cp);
+                }
+            }
+
+            calcPosition(x, y, ratio) {
+                let force = 1 / Math.pow(Math.pow(x - CENTER_X, 2) + Math.pow(y - CENTER_Y, 2), 0.52);
+                let dx = ratio * force * (x - CENTER_X) + (Math.floor(Math.random() * 3) - 1);
+                let dy = ratio * force * (y - CENTER_Y) + (Math.floor(Math.random() * 3) - 1);
+                return { x: x - dx, y: y - dy };
+            }
+
+            calc(frame) {
+                let ratio = 10 * curve(frame / 10 * Math.PI);
+                let haloRadius = Math.floor(4 + 6 * (1 + curve(frame / 10 * Math.PI)));
+                let haloNumber = Math.floor(3000 + 4000 * Math.pow(Math.abs(curve(frame / 10 * Math.PI)), 2));
+                let framePoints = [];
+
+                for (let i = 0; i < haloNumber; i++) {
+                    let t = Math.random() * 2 * Math.PI;
+                    let p = heartFunction(t, 11.6);
+                    let sp = shrink(p.x, p.y, haloRadius);
+                    let x = sp.x + (Math.floor(Math.random() * 29) - 14);
+                    let y = sp.y + (Math.floor(Math.random() * 29) - 14);
+                    let size = Math.random() > 0.33 ? 2 : 1;
+                    framePoints.push({x, y, s: size});
+                }
+
+                [this.points, this.edgePoints, this.centerPoints].forEach(group => {
+                    group.forEach(p => {
+                        let np = this.calcPosition(p.x, p.y, ratio);
+                        let size = Math.floor(Math.random() * 3) + 1;
+                        framePoints.push({x: np.x, y: np.y, s: size});
+                    });
+                });
+                this.allPoints[frame] = framePoints;
+            }
+
+            render(frame, explodeRatio = 0) {
+                let pts = this.allPoints[frame % 20];
+                ctx.fillStyle = HEART_COLOR;
+                for (let i = 0; i < pts.length; i++) {
+                    let p = pts[i];
+                    let x = p.x, y = p.y;
+                    if (explodeRatio > 0) {
+                        let dx = x - CENTER_X, dy = y - CENTER_Y;
+                        let dist = Math.sqrt(dx * dx + dy * dy) + 0.1;
+                        let force = explodeRatio * 120;
+                        x += (dx / dist) * force;
+                        y += (dy / dist) * force;
+                    }
+                    ctx.fillRect(x, y, p.s, p.s);
+                }
+            }
         }
-        draw();
+
+        const heart = new Heart();
+        let frameCounter = 0;
+
+        function drawLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            let mode = clickCount % 3;
+
+            if (mode === 1) { // 🐢 chậm
+                heart.render(Math.floor(frameCounter / 2));
+                frameCounter++;
+                setTimeout(drawLoop, 160);
+            } else if (mode === 2) { // ⚡ nhanh
+                heart.render(frameCounter * 2);
+                frameCounter++;
+                setTimeout(drawLoop, 60);
+            } else if (mode === 0 && clickCount !== 0) { // 💥 nổ
+                explodeFrame++;
+                if (explodeFrame < 15) heart.render(frameCounter, explodeFrame / 10);
+                else if (explodeFrame < 30) heart.render(frameCounter, (30 - explodeFrame) / 10);
+                else { explodeFrame = 0; clickCount++; }
+                frameCounter++;
+                setTimeout(drawLoop, 50);
+            } else { // mặc định
+                heart.render(frameCounter);
+                frameCounter++;
+                setTimeout(drawLoop, 100);
+            }
+        }
+
+        window.addEventListener('mousedown', (e) => { 
+            clickCount++; 
+            explodeFrame = 0; 
+        });
+
+        drawLoop();
     </script>
 </body>
 </html>
